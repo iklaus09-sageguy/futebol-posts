@@ -7,7 +7,8 @@ Uso:
   python3 publicar.py --sync     # so sincroniza a fila (adiciona pastas novas)
 
 Conteudo novo: crie uma pasta em videos/NN-slug/ (video.mp4 + legenda.txt)
-ou posts/NNN-slug/ (post.jpg + legenda.txt) e faca push. Ela entra na fila
+ou posts/NNN-slug/ (post.jpg + legenda.txt) ou carrosseis/NNN-slug/
+(01.jpg, 02.jpg ... ate 10 itens, .jpg ou .mp4, + legenda.txt) e faca push. Ela entra na fila
 automaticamente como "pendente", na ordem do nome da pasta.
 
 O token da Meta NAO fica aqui: ele vem da variavel de ambiente IG_TOKEN
@@ -62,6 +63,15 @@ def sincronizar(fila):
             if rel in conhecidos or not (pasta / arquivo).exists() or not (pasta / "legenda.txt").exists():
                 continue
             novos.append({"pasta": rel, "tipo": tipo, "arquivo": f"{rel}/{arquivo}", "status": "pendente"})
+    for pasta in sorted(p for p in (ROOT / "carrosseis").glob("*") if p.is_dir()):
+        rel = f"carrosseis/{pasta.name}"
+        itens = sorted(p.name for p in pasta.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".mp4"))
+        if rel in conhecidos or not (pasta / "legenda.txt").exists():
+            continue
+        if not 2 <= len(itens) <= 10:
+            print(f"AVISO: {rel} tem {len(itens)} itens; carrossel precisa de 2 a 10. Ignorado.")
+            continue
+        novos.append({"pasta": rel, "tipo": "carrossel", "arquivos": [f"{rel}/{n}" for n in itens], "status": "pendente"})
     fila.extend(novos)
     return novos
 
@@ -88,12 +98,26 @@ def legenda_de(item):
 
 
 def criar_container(item, legenda):
+    if item["tipo"] == "carrossel":
+        filhos = []
+        for arq in item["arquivos"]:
+            u = RAW + urllib.parse.quote(arq)
+            if arq.lower().endswith(".mp4"):
+                f = graph("POST", f"{IG_USER}/media", {"media_type": "VIDEO", "video_url": u, "is_carousel_item": "true"})
+            else:
+                f = graph("POST", f"{IG_USER}/media", {"image_url": u, "is_carousel_item": "true"})
+            filhos.append(esperar(f["id"]))
+        c = graph("POST", f"{IG_USER}/media", {"media_type": "CAROUSEL", "children": ",".join(filhos), "caption": legenda})
+        return esperar(c["id"])
     url = RAW + urllib.parse.quote(item["arquivo"])
     if item["tipo"] == "video":
         c = graph("POST", f"{IG_USER}/media", {"media_type": "REELS", "video_url": url, "caption": legenda, "share_to_feed": "true"})
     else:
         c = graph("POST", f"{IG_USER}/media", {"image_url": url, "caption": legenda})
-    cid = c["id"]
+    return esperar(c["id"])
+
+
+def esperar(cid):
     for _ in range(60):  # ate ~10 min de processamento
         st = graph("GET", cid, {"fields": "status_code,status"})
         if st.get("status_code") == "FINISHED":
