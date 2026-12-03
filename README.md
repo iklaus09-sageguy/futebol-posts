@@ -27,5 +27,5 @@ Só suba quando o Klaus aprovar o carrossel.
 4. **Como subir:** `git add carrosseis/NNN-slug && git commit && git push` na branch `main`. O autor do commit tem de ser `iklaus09-sageguy` com o e-mail noreply do GitHub.
    - Não mexa no `fila.json`: o `publicar.py` acrescenta a pasta sozinho na próxima execução.
    - Teste o link de uma imagem: `https://raw.githubusercontent.com/iklaus09-sageguy/futebol-posts/main/carrosseis/NNN-slug/01.jpg` precisa responder 200.
-5. **Ordem na fila:** as pastas novas entram no fim da fila, depois dos itens que já estão nela. Para um carrossel sair antes, marque como `pausado` no `fila.json` os itens que devem esperar.
+5. **Ordem e horário:** sai 1 post por dia, ao meio-dia. Um dia é vídeo, no outro carrossel, conferindo o último post do Instagram. Dentro de cada tipo, a ordem segue o nome da pasta. Se faltar o tipo da vez, sai o outro.
 6. **Não ligue nem rode a rotina "Postagem Futebol" sem o OK do Klaus.**

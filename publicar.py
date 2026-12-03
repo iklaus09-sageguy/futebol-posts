@@ -81,15 +81,18 @@ def chave(texto):
 
 
 def ja_publicados():
-    """Chaves das legendas que ja estao no Instagram (fonte da verdade)."""
-    chaves, params = set(), {"fields": "caption", "limit": "100"}
+    """Chaves das legendas que ja estao no Instagram (fonte da verdade)
+    e o tipo do post mais recente (VIDEO, CAROUSEL_ALBUM, IMAGE ou None)."""
+    chaves, ultimo, params = set(), None, {"fields": "caption,media_type", "limit": "100"}
     data = graph("GET", f"{IG_USER}/media", params)
     while True:
-        for m in data.get("data", []):
+        for m in data.get("data", []):  # o Instagram devolve do mais novo para o mais antigo
+            if ultimo is None:
+                ultimo = m.get("media_type")
             chaves.add(chave(m.get("caption", "")))
         nxt = data.get("paging", {}).get("cursors", {}).get("after")
         if not data.get("paging", {}).get("next") or not nxt:
-            return chaves
+            return chaves, ultimo
         data = graph("GET", f"{IG_USER}/media", dict(params, after=nxt))
 
 
@@ -154,12 +157,16 @@ def main():
         return
     # O Instagram e a fonte da verdade do que ja saiu: assim a fila funciona
     # mesmo quando a execucao nao consegue salvar o fila.json no GitHub.
-    publicados = ja_publicados()
+    publicados, ultimo = ja_publicados()
     for i in fila:
         if i["status"] in ("pendente", "erro") and chave(legenda_de(i)) in publicados:
             i["status"] = "publicado"
     candidatos = [i for i in fila if i["status"] in ("pendente", "erro")]
-    candidatos.sort(key=lambda i: i["status"] == "erro")  # pendentes primeiro, erros antigos por ultimo
+    # Regra do Klaus: alterna um dia video, no outro carrossel. Se o ultimo post foi
+    # video, a vez e do carrossel (e vice-versa). Se nao houver item da vez, sai o outro tipo.
+    quer_video = ultimo != "VIDEO"
+    candidatos.sort(key=lambda i: (i["status"] == "erro", (i["tipo"] == "video") != quer_video))
+    print("ultimo post:", ultimo or "nenhum", "| vez de:", "video" if quer_video else "carrossel")
     print("restantes na fila:", len(candidatos))
     if not candidatos:
         print("FILA VAZIA: nada para publicar")
